@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="expense" android:enabled="true" android:icon="@drawable/ic_artha" android:shortcutShortLabel="@string/add_expense">
+        <intent android:action="com.artha.finance.EXPENSE" android:targetPackage="com.artha.finance" android:targetClass="com.artha.finance.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="income" android:enabled="true" android:icon="@drawable/ic_artha" android:shortcutShortLabel="@string/add_income">
+        <intent android:action="com.artha.finance.INCOME" android:targetPackage="com.artha.finance" android:targetClass="com.artha.finance.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="transfer" android:enabled="true" android:icon="@drawable/ic_artha" android:shortcutShortLabel="@string/transfer">
+        <intent android:action="com.artha.finance.TRANSFER" android:targetPackage="com.artha.finance" android:targetClass="com.artha.finance.MainActivity"/>
+    </shortcut>
+</shortcuts>

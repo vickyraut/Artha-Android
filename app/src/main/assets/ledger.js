@@ -1,0 +1,45 @@
+(function(root){
+'use strict';
+const cats=['Food','Travel','Shopping','Health','Rent','Bills','Education','Entertainment','Other'];
+const kinds=['expense','income','transfer','buy','sell','borrow','repay','lend','recover','dividend'];
+const positive=['income','sell','borrow','recover','dividend'];
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+const date=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const month=(d=new Date())=>date(d).slice(0,7);
+const validDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&date(new Date(s+'T12:00:00'))===s;
+const validMonth=s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+const shift=(m,n)=>{let d=new Date(m+'-01T12:00:00');d.setMonth(d.getMonth()+n);return month(d)};
+const paise=s=>{s=String(s).trim();if(!/^\d+(\.\d{1,2})?$/.test(s))return null;let [a,b='']=s.split('.');let v=Number(a)*100+Number(b.padEnd(2,'0'));return Number.isSafeInteger(v)&&v<=1e14?v:null};
+const sum=(list,f)=>list.reduce((a,x)=>a+f(x),0);
+const initial=()=>({schema:1,currency:'INR',theme:'system',wallets:[{id:'cash',name:'Cash',opening:0,reserved:false},{id:'bank',name:'Bank / UPI',opening:0,reserved:false},{id:'emergency',name:'Emergency fund',opening:0,reserved:true}],tx:[],budgets:[],holdings:[],debts:[],goals:[],categories:[...cats],lastWallet:'cash',lastCategory:'Food'});
+const balance=(d,w)=>w.opening+sum(d.tx,t=>(t.wallet===w.id?(positive.includes(t.kind)?t.amount:-t.amount):0)+(t.kind==='transfer'&&t.target===w.id?t.amount:0));
+const spendable=d=>sum(d.wallets.filter(w=>!w.reserved),w=>balance(d,w));
+const emergency=d=>sum(d.wallets.filter(w=>w.reserved),w=>balance(d,w));
+const monthTx=(d,m)=>d.tx.filter(t=>t.date.slice(0,7)===m);
+const expenses=(d,m,c)=>sum(monthTx(d,m).filter(t=>t.kind==='expense'&&(!c||c===t.category)),t=>t.amount);
+const income=(d,m)=>sum(monthTx(d,m).filter(t=>['income','dividend'].includes(t.kind)),t=>t.amount);
+const planned=(d,m)=>sum(d.budgets.filter(b=>b.month===m),b=>b.amount);
+const budgetSpent=(d,m)=>sum(d.budgets.filter(b=>b.month===m),b=>expenses(d,m,b.category));
+const daily=(d,now=new Date())=>{let m=month(now),budgetCats=d.budgets.filter(b=>b.month===m).map(b=>b.category),isBudget=planned(d,m)>0,spent=sum(d.tx.filter(t=>t.kind==='expense'&&t.date===date(now)&&(!isBudget||budgetCats.includes(t.category))),t=>t.amount),days=new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate()+1;let rem=planned(d,m)-budgetSpent(d,m);let available=Math.max(0,spendable(d));return Math.min(available,Math.max(0,isBudget?Math.floor(Math.max(0,rem+spent)/days)-spent:Math.floor((available+spent)/days)-spent))};
+const cost=(d,h)=>h.opening+sum(d.tx.filter(t=>t.kind==='buy'&&t.ref===h.id),t=>t.amount);
+const proceeds=(d,h)=>sum(d.tx.filter(t=>t.kind==='sell'&&t.ref===h.id),t=>t.amount);
+const debt=(d,x)=>x.opening+sum(d.tx.filter(t=>t.ref===x.id),t=>['borrow','lend'].includes(t.kind)?t.amount:['repay','recover'].includes(t.kind)?-t.amount:0);
+const net=d=>sum(d.wallets,w=>balance(d,w))+sum(d.holdings,h=>h.value)+sum(d.debts,x=>x.borrowed?-debt(d,x):debt(d,x));
+const unique=(v)=>v.length===new Set(v).size;
+const validAmount=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e14;
+function validate(d){
+ if(!d||d.schema!==1||!['INR','USD','EUR','GBP'].includes(d.currency)||!['system','light','dark'].includes(d.theme))throw Error('Unsupported backup');
+ for(let k of ['wallets','tx','budgets','holdings','debts','goals','categories'])if(!Array.isArray(d[k]))throw Error('Missing '+k);
+ if(!d.wallets.length||!d.categories.length||!unique(d.categories)||!d.categories.every(x=>typeof x==='string'&&x.length>0&&x.length<=80))throw Error('Invalid categories');
+ for(let k of ['wallets','tx','holdings','debts','goals'])if(!unique(d[k].map(x=>x.id))||!d[k].every(x=>typeof x.id==='string'&&x.id.length>0))throw Error('Invalid identifiers');
+ if(!d.wallets.every(w=>typeof w.name==='string'&&w.name.trim()&&validAmount(w.opening)&&typeof w.reserved==='boolean'))throw Error('Invalid wallet');
+ if(!d.holdings.every(h=>typeof h.name==='string'&&validAmount(h.opening)&&validAmount(h.value)&&typeof h.type==='string'))throw Error('Invalid investment');
+ if(!d.debts.every(x=>typeof x.name==='string'&&validAmount(x.opening)&&typeof x.borrowed==='boolean'&&(!x.due||validDate(x.due))))throw Error('Invalid loan');
+ if(!d.goals.every(g=>typeof g.name==='string'&&validAmount(g.target)&&g.target>0&&validAmount(g.saved)&&(!g.due||validDate(g.due))))throw Error('Invalid goal');
+ if(!d.budgets.every(b=>validMonth(b.month)&&d.categories.includes(b.category)&&validAmount(b.amount))||!unique(d.budgets.map(b=>b.month+'|'+b.category)))throw Error('Invalid budgets');
+ if(!d.tx.every(t=>kinds.includes(t.kind)&&validAmount(t.amount)&&t.amount>0&&validDate(t.date)&&d.wallets.some(w=>w.id===t.wallet)&&typeof t.note==='string'&&typeof t.category==='string'&&(t.kind!=='expense'||d.categories.includes(t.category))&&(t.kind!=='transfer'||t.target!==t.wallet&&d.wallets.some(w=>w.id===t.target))&&(!['buy','sell','dividend'].includes(t.kind)||d.holdings.some(h=>h.id===t.ref))&&(!['borrow','repay','lend','recover'].includes(t.kind)||d.debts.some(x=>x.id===t.ref))))throw Error('Invalid transaction');
+ return d;
+}
+const api={cats,kinds,positive,id,date,month,validDate,validMonth,shift,paise,sum,initial,balance,spendable,emergency,monthTx,expenses,income,planned,budgetSpent,daily,cost,proceeds,debt,net,validate};
+if(typeof module!=='undefined')module.exports=api;else root.L=api;
+})(globalThis);

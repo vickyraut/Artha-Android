@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.Artha" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#29805E</item>
+        <item name="android:windowBackground">#F5F7F3</item>
+    </style>
+    <string name="app_name">Artha</string>
+    <string name="add_expense">Add expense</string>
+    <string name="add_income">Add income</string>
+    <string name="transfer">Transfer</string>
+</resources>
