@@ -1,0 +1,43 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+(async()=>{
+ const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ let errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('dialog',d=>d.accept());
+ await page.addInitScript(()=>{
+   window.ArthaNative={load:()=>window.__saved||'',save:(j,day)=>{window.__saved=j;window.__daily=day;return true},isLocked:()=>false,setLock:()=>{},share:(f,p,l)=>window.__export={f,p,l},restore:()=>{}};
+ });
+ await page.goto(pathToFileURL(path.resolve(__dirname,'../app/src/main/assets/index.html')).href);
+ await page.getByRole('button',{name:'＋ Income',exact:true}).click();
+ await page.locator('[name=amount]').fill('20000');
+ await page.locator('[name=note]').fill('Salary');
+ await page.getByRole('button',{name:'Save income',exact:true}).click();
+ await page.getByRole('button',{name:'＋  Add expense',exact:false}).click();
+ await page.locator('[name=amount]').fill('30');
+ await page.locator('[name=note]').fill('Breakfast');
+ await page.getByRole('button',{name:'Save expense',exact:true}).click();
+ let d=await page.evaluate(()=>JSON.parse(window.__saved)); assert.equal(d.tx.length,2);assert.equal(d.tx[0].amount,3000);
+ await page.getByRole('button',{name:'⇄ Transfer',exact:true}).click();
+ await page.locator('[name=amount]').fill('6000'); await page.locator('[name=target]').selectOption('emergency');
+ await page.getByRole('button',{name:'Save transfer',exact:true}).click();
+ d=await page.evaluate(()=>JSON.parse(window.__saved));assert.equal(d.tx[0].target,'emergency');
+ await page.getByRole('button',{name:'Create budget',exact:true}).click();await page.locator('[name=amount]').fill('8000');await page.getByRole('button',{name:'Save budget',exact:true}).click();
+ d=await page.evaluate(()=>JSON.parse(window.__saved));assert.equal(d.budgets[0].amount,800000);
+
+ await page.locator('#nav button[data-id=Wealth]').click();
+ await page.getByRole('button',{name:'＋ Add investment',exact:true}).click();
+ await page.locator('[name=name]').fill('Index fund');await page.locator('[name=opening]').fill('1000');await page.locator('[name=value]').fill('1100');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ d=await page.evaluate(()=>JSON.parse(window.__saved));assert.equal(d.holdings[0].value,110000);
+ await page.locator('#nav button[data-id=Reports]').click();await page.getByRole('button',{name:/Export and share/}).click();
+ await page.getByRole('button',{name:/CSV transactions/}).click();let x=await page.evaluate(()=>window.__export);assert.equal(x.f,'csv');assert.ok(x.p.includes('Breakfast')===false);assert.ok(x.p.includes('30'));
+ await page.getByRole('button',{name:/Excel workbook/}).click();x=await page.evaluate(()=>window.__export);assert.equal(JSON.parse(x.p).length,6);
+ await page.getByRole('button',{name:/JSON backup/}).click();x=await page.evaluate(()=>window.__export);assert.equal(JSON.parse(x.p).tx.length,3);
+ await page.locator('#nav button[data-id=Home]').click();await page.getByText('Breakfast',{exact:true}).click();await page.locator('[name=amount]').fill('40');await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ d=await page.evaluate(()=>JSON.parse(window.__saved));assert.equal(d.tx.find(t=>t.note==='Breakfast').amount,4000);
+ await page.getByText('Breakfast',{exact:true}).click();await page.getByRole('button',{name:'Delete transaction',exact:true}).click();d=await page.evaluate(()=>JSON.parse(window.__saved));assert.equal(d.tx.length,2);
+ assert.deepEqual(errors,[]);console.log('PASS — mobile UI: salary, expense, transfer, budget, holding, CSV/XLSX/JSON exports with redaction, edit, delete.');await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
